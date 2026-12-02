@@ -10,6 +10,7 @@ import {
   saveUploadedImage,
   regenerateSitemap,
 } from "./cms.js";
+import { handleNewsRequest } from "./news.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -212,6 +213,9 @@ function requireAuth(req, res, next) {
   req.user = session;
   next();
 }
+
+/* ─── API Berita (proxy feed Blogspot + cache 10 menit) ──────────────────── */
+app.get("/api/news", handleNewsRequest);
 
 /* ─── API CMS (Google Sheets + Local Fallback + Upload + Sitemap) ─────────── */
 app.get("/api/cms/content", async (req, res) => {

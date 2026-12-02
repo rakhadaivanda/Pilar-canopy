@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import { copyFileSync, cpSync, existsSync, mkdirSync, createReadStream } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { handleNewsRequest } from './server/news.js'
 
 const rootDir = dirname(fileURLToPath(import.meta.url))
 const publicMetaFiles = ['sitemap.xml', 'robots.txt']
@@ -66,8 +67,21 @@ function serveCatalogAssetsFallback() {
   };
 }
 
+// Dev-only: layani /api/news langsung dari Vite agar `npm run dev` tetap jalan tanpa server Express.
+function serveNewsApi() {
+  return {
+    name: 'serve-news-api',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (!req.url || !req.url.startsWith('/api/news')) return next()
+        handleNewsRequest(req, res).catch(next)
+      })
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), copyPublicMetaFiles(), serveCatalogAssetsFallback()],
+  plugins: [react(), copyPublicMetaFiles(), serveCatalogAssetsFallback(), serveNewsApi()],
   publicDir: 'public',
   build: {
     copyPublicDir: true,
