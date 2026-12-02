@@ -15,8 +15,10 @@ const MAX_RESULTS_LIMIT = 12;
 const FETCH_TIMEOUT_MS = 10_000;
 const EXCERPT_LENGTH = 120;
 
+const REVALIDATE_MIN_MS = Math.max(10, Number(process.env.NEWS_REVALIDATE_SECONDS) || 60) * 1000;
 const CACHE_TTL_MS = CACHE_MINUTES * 60 * 1000;
 const cache = new Map();
+const lastUpstream = new Map();
 
 const ENTITY_MAP = {
   amp: "&",
@@ -126,10 +128,11 @@ function normalizeEntry(entry) {
   };
 }
 
-async function fetchFeed(maxResults) {
+async function fetchFeed(maxResults, startIndex = 1) {
   const feedUrl = new URL("feeds/posts/default", BLOG_URL);
   feedUrl.searchParams.set("alt", "json");
   feedUrl.searchParams.set("max-results", String(maxResults));
+  if (startIndex > 1) feedUrl.searchParams.set("start-index", String(startIndex));
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
@@ -149,39 +152,59 @@ async function fetchFeed(maxResults) {
 
     const data = await response.json();
     const entries = Array.isArray(data?.feed?.entry) ? data.feed.entry : [];
-
-    return entries
+    const items = entries
       .map(normalizeEntry)
       .filter(Boolean)
-      .sort((a, b) => new Date(b.publishedAt) - new Date(a.publishedAt))
-      .slice(0, maxResults);
+      .sort((a, b) => new Date(b.publishedAt) - new Date(a.publishedAt));
+
+    const total = Number(data?.feed?.["openSearch$totalResults"]?.$t) || 0;
+    const nextIndex = startIndex + items.length;
+    const hasMore = total > 0 ? nextIndex <= total : items.length >= maxResults;
+
+    return { items, total, nextIndex, hasMore };
   } finally {
     clearTimeout(timer);
   }
 }
 
-export async function getNewsFeed({ maxResults = DEFAULT_MAX_RESULTS } = {}) {
+export async function getNewsFeed({
+  maxResults = DEFAULT_MAX_RESULTS,
+  startIndex = 1,
+  refresh = false,
+} = {}) {
   const limit = Math.min(
     MAX_RESULTS_LIMIT,
     Math.max(1, Number(maxResults) || DEFAULT_MAX_RESULTS)
   );
-  const key = `${BLOG_URL}|${limit}`;
+  const start = Math.max(1, Number(startIndex) || 1);
+  const key = `${BLOG_URL}|${start}|${limit}`;
   const now = Date.now();
   const cached = cache.get(key);
+  const isFresh = cached && now - cached.at < CACHE_TTL_MS;
 
-  if (cached && now - cached.at < CACHE_TTL_MS) {
+  if (isFresh && !refresh) {
     return { ...cached.data, cached: true };
   }
 
+  // Saat klien minta data terbaru, tetap throttle agar feed Blogspot tidak dipanggil berlebihan.
+  if (refresh && cached) {
+    const last = lastUpstream.get(key) || 0;
+    if (now - last < REVALIDATE_MIN_MS) {
+      return { ...cached.data, cached: true, throttled: true };
+    }
+  }
+
   try {
-    const items = await fetchFeed(limit);
+    const result = await fetchFeed(limit, start);
     const payload = {
       blogUrl: BLOG_URL,
       fetchedAt: new Date().toISOString(),
       cacheMinutes: CACHE_MINUTES,
-      items,
+      startIndex: start,
+      ...result,
     };
     cache.set(key, { at: now, data: payload });
+    lastUpstream.set(key, now);
     return { ...payload, cached: false };
   } catch (error) {
     // Jika fetch baru gagal tetapi masih ada cache lama, kirim cache lama agar section tetap terisi.
@@ -202,21 +225,23 @@ export async function handleNewsRequest(req, res) {
   }
 
   let maxResults = DEFAULT_MAX_RESULTS;
+  let startIndex = 1;
+  let refresh = false;
   try {
     const url = new URL(req.url || "/", "http://localhost");
     maxResults = Number(url.searchParams.get("max")) || DEFAULT_MAX_RESULTS;
+    startIndex = Number(url.searchParams.get("start")) || 1;
+    refresh = url.searchParams.get("refresh") === "1";
   } catch {
     // biarkan default
   }
 
   try {
-    const payload = await getNewsFeed({ maxResults });
+    const payload = await getNewsFeed({ maxResults, startIndex, refresh });
     res.statusCode = 200;
     res.setHeader("Content-Type", "application/json; charset=utf-8");
-    res.setHeader(
-      "Cache-Control",
-      `public, max-age=${payload.stale ? 60 : CACHE_MINUTES * 60}`
-    );
+    // Klien mengatur cache sendiri (sessionStorage); respons API selalu dicek ulang.
+    res.setHeader("Cache-Control", "no-store");
     res.end(JSON.stringify(payload));
   } catch (error) {
     console.error("[news] Gagal memuat feed Blogspot:", error.message);
@@ -228,6 +253,9 @@ export async function handleNewsRequest(req, res) {
         error: "Berita belum bisa dimuat.",
         blogUrl: BLOG_URL,
         items: [],
+        total: 0,
+        nextIndex: startIndex,
+        hasMore: false,
       })
     );
   }

@@ -4,7 +4,7 @@ import Icon from "../../ui/Icon";
 import NewsCard from "./NewsCard";
 import NewsSkeleton from "./NewsSkeleton";
 import { NEWS_CONFIG, NEWS_HEADER } from "../../../data/news";
-import { fetchBlogspotPosts } from "../../../lib/newsApi";
+import { fetchBlogspotPosts, readCachedNews } from "../../../lib/newsApi";
 
 const focusRing =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2 focus-visible:ring-offset-surface-bright";
@@ -26,38 +26,58 @@ function StatePanel({ icon, title, message, children }) {
 
 /* BARU: Section "Berita Terbaru" (id="news") tepat di bawah Hero, mengambil feed Blogspot via /api/news. */
 export default function NewsSection() {
-  const [items, setItems] = useState([]);
-  const [status, setStatus] = useState("loading");
+  const [initialCache] = useState(readCachedNews);
+  const [items, setItems] = useState(() => initialCache?.items ?? []);
+  const [extraItems, setExtraItems] = useState([]);
+  const [status, setStatus] = useState(() => (initialCache ? "success" : "loading"));
+  const [total, setTotal] = useState(() => initialCache?.total ?? 0);
+  const [nextIndex, setNextIndex] = useState(() => initialCache?.nextIndex ?? 1);
+  const [hasMore, setHasMore] = useState(() => initialCache?.hasMore ?? false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const listRef = useRef(null);
 
+  // Halaman pertama: tampilkan cache (jika ada) lalu revalidasi ke feed terbaru.
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
 
-    setStatus("loading");
-    fetchBlogspotPosts({ signal: controller.signal, force: attempt > 0 })
-      .then(({ items: nextItems }) => {
+    if (!initialCache) setStatus("loading");
+    fetchBlogspotPosts({
+      signal: controller.signal,
+      startIndex: 1,
+      maxResults: NEWS_CONFIG.JUMLAH_POST,
+      refresh: true,
+    })
+      .then((result) => {
         if (!active) return;
-        setItems(nextItems);
+        setItems(result.items);
+        setTotal(result.total);
+        setNextIndex(result.nextIndex);
+        setHasMore(result.hasMore);
+        setExtraItems([]);
+        setLoadMoreError(false);
         setStatus("success");
       })
       .catch((error) => {
         if (!active || error?.name === "AbortError") return;
-        setStatus("error");
+        if (!initialCache) setStatus("error");
       });
 
     return () => {
       active = false;
       controller.abort();
     };
-  }, [attempt]);
+  }, [attempt, initialCache]);
 
   // Reveal khusus kartu berita: konten baru muncul setelah fetch, jadi tidak ikut init GSAP.
   useEffect(() => {
     if (status !== "success" || !listRef.current) return undefined;
 
-    const nodes = Array.from(listRef.current.querySelectorAll("[data-news-reveal]"));
+    const nodes = Array.from(
+      listRef.current.querySelectorAll("[data-news-reveal]:not(.is-visible)")
+    );
     if (!nodes.length) return undefined;
 
     const reduceMotion =
@@ -82,14 +102,43 @@ export default function NewsSection() {
 
     nodes.forEach((node) => observer.observe(node));
     return () => observer.disconnect();
-  }, [status, items]);
+  }, [status, items, extraItems]);
 
   const featured = items[0];
   const rest = items.slice(1);
   const featuredSpan = rest.length === 0 ? "lg:col-span-12" : "lg:col-span-7";
   const restGridClass = rest.length === 1 ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2";
+  const shownCount = items.length + extraItems.length;
 
   const handleRetry = () => setAttempt((value) => value + 1);
+
+  const handleLoadMore = async () => {
+    if (loadingMore || !hasMore) return;
+
+    setLoadingMore(true);
+    setLoadMoreError(false);
+    try {
+      const result = await fetchBlogspotPosts({
+        startIndex: nextIndex,
+        maxResults: NEWS_CONFIG.LOAD_MORE_COUNT,
+        refresh: true,
+      });
+
+      const seen = new Set([...items, ...extraItems].map((post) => post.id));
+      const additions = result.items.filter((post) => !seen.has(post.id));
+
+      if (additions.length > 0) {
+        setExtraItems((prev) => [...prev, ...additions]);
+      }
+      setTotal(result.total);
+      setNextIndex(result.nextIndex);
+      setHasMore(result.hasMore && additions.length > 0);
+    } catch {
+      setLoadMoreError(true);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   return (
     <section
@@ -198,36 +247,85 @@ export default function NewsSection() {
 
         {/* Daftar berita */}
         {status === "success" && featured && (
-          <div
-            ref={listRef}
-            className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-12"
-          >
-            <div data-news-reveal className={`h-full sm:col-span-2 ${featuredSpan}`}>
-              <NewsCard post={featured} featured />
+          <div ref={listRef}>
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-12">
+              <div data-news-reveal className={`h-full sm:col-span-2 ${featuredSpan}`}>
+                <NewsCard post={featured} featured />
+              </div>
+
+              {rest.length > 0 && (
+                <div
+                  className={`grid gap-5 sm:col-span-2 sm:gap-6 lg:col-span-5 ${restGridClass}`}
+                >
+                  {rest.map((post, index) => (
+                    <div
+                      key={post.id}
+                      data-news-reveal
+                      style={{ transitionDelay: `${(index + 1) * 80}ms` }}
+                      className={`h-full ${
+                        rest.length > 1 &&
+                        rest.length % 2 === 1 &&
+                        index === rest.length - 1
+                          ? "sm:col-span-2"
+                          : ""
+                      }`}
+                    >
+                      <NewsCard post={post} />
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
-            {rest.length > 0 && (
-              <div
-                className={`grid gap-5 sm:col-span-2 sm:gap-6 lg:col-span-5 ${restGridClass}`}
-              >
-                {rest.map((post, index) => (
+            {/* Postingan tambahan setelah klik "Muat Lebih Banyak" */}
+            {extraItems.length > 0 && (
+              <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6 lg:mt-6 lg:grid-cols-3">
+                {extraItems.map((post, index) => (
                   <div
                     key={post.id}
                     data-news-reveal
-                    style={{ transitionDelay: `${(index + 1) * 80}ms` }}
-                    className={`h-full ${
-                      rest.length > 1 &&
-                      rest.length % 2 === 1 &&
-                      index === rest.length - 1
-                        ? "sm:col-span-2"
-                        : ""
-                    }`}
+                    style={{ transitionDelay: `${(index % NEWS_CONFIG.LOAD_MORE_COUNT) * 80}ms` }}
+                    className="h-full"
                   >
                     <NewsCard post={post} />
                   </div>
                 ))}
               </div>
             )}
+
+            {/* Footer: progres + tombol muat lebih banyak */}
+            <div className="mt-8 flex flex-col items-center gap-3">
+              {total > 0 && (
+                <p className="font-spec-code text-[11px] uppercase tracking-[0.1em] text-on-surface-variant">
+                  Menampilkan {shownCount} dari {total} artikel
+                </p>
+              )}
+
+              {hasMore && (
+                <button
+                  type="button"
+                  onClick={handleLoadMore}
+                  disabled={loadingMore}
+                  className={`inline-flex items-center gap-2 rounded-full border border-primary/25 bg-surface-container-lowest/70 px-5 py-3 font-label-caps text-label-caps uppercase tracking-wider text-primary shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-secondary hover:bg-secondary hover:text-on-secondary hover:shadow-lg disabled:cursor-wait disabled:opacity-70 ${focusRing}`}
+                >
+                  <Icon
+                    name={loadingMore ? "progress_activity" : "expand_more"}
+                    className={`text-[18px] ${loadingMore ? "animate-spin" : ""}`}
+                  />
+                  {loadingMore ? "Memuat..." : loadMoreError ? "Coba Lagi" : "Muat Lebih Banyak"}
+                </button>
+              )}
+
+              {!hasMore && extraItems.length > 0 && (
+                <p className="text-xs text-on-surface-variant">
+                  Semua postingan sudah ditampilkan.
+                </p>
+              )}
+
+              {loadMoreError && (
+                <p className="text-xs text-error">Gagal memuat postingan lain. Silakan coba lagi.</p>
+              )}
+            </div>
           </div>
         )}
       </div>
