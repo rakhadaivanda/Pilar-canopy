@@ -4,6 +4,12 @@ import crypto from "node:crypto";
 import path from "node:path";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
+import {
+  loadCmsData,
+  saveCmsData,
+  saveUploadedImage,
+  regenerateSitemap,
+} from "./cms.js";
 import { handleNewsRequest } from "./news.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -30,6 +36,30 @@ const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_ATTEMPTS = 10;
 const loginAttempts = new Map();
 
+function loadCredentials() {
+  const inline = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
+  if (inline) {
+    const raw = inline.trim().startsWith("{")
+      ? inline
+      : Buffer.from(inline, "base64").toString("utf8");
+    return JSON.parse(raw);
+  }
+  const candidates = [
+    process.env.GOOGLE_SERVICE_ACCOUNT,
+    path.resolve(ROOT, "..", "pillar-canopy-5d25712dd970.json"),
+    path.resolve(ROOT, "pillar-canopy-5d25712dd970.json"),
+    "/var/www/pillar-canopy-5d25712dd970.json",
+    "/var/www/dashboard-canopy/pillar-canopy-5d25712dd970.json",
+  ].filter(Boolean);
+  for (const file of candidates) {
+    if (fs.existsSync(file)) {
+      return JSON.parse(fs.readFileSync(file, "utf8"));
+    }
+  }
+  return null;
+}
+
+
 if (!SECRET) {
   console.warn("[pilar-canopy] PERINGATAN: SESSION_SECRET belum di-set. Login dinonaktifkan sampai secret diisi.");
 }
@@ -40,7 +70,7 @@ if (!ADMIN_PASSWORD) {
 const app = express();
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
-app.use(express.json({ limit: "256kb" }));
+app.use(express.json({ limit: "12mb" }));
 
 app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -228,6 +258,100 @@ app.post("/api/auth/sso-ticket", (req, res) => {
   }
 });
 
+
+
+function requireAuth(req, res, next) {
+  const session = getSession(req);
+  if (!session) {
+    return res.status(401).json({ error: "Sesi berakhir atau belum login. Silakan login terlebih dahulu." });
+  }
+  req.user = session;
+  next();
+}
+
+app.get("/api/cms/content", async (req, res) => {
+  try {
+    const data = await loadCmsData(loadCredentials);
+    res.json(data);
+  } catch (e) {
+    console.error("GET /api/cms/content:", e);
+    res.status(500).json({ error: "Gagal memuat konten CMS." });
+  }
+});
+
+app.post("/api/cms/sync", requireAuth, async (req, res) => {
+  try {
+    const data = await loadCmsData(loadCredentials, { forceRefresh: true });
+    res.json(data);
+  } catch (e) {
+    res.status(500).json({ error: e.message || "Gagal sinkronisasi dengan Google Sheets." });
+  }
+});
+
+app.put("/api/cms/catalog", requireAuth, async (req, res) => {
+  try {
+    const items = req.body?.catalog;
+    if (!Array.isArray(items)) {
+      return res.status(400).json({ error: "Format data katalog harus berupa array." });
+    }
+    const result = await saveCmsData(loadCredentials, { catalog: items });
+    res.json(result);
+  } catch (e) {
+    console.error("PUT /api/cms/catalog:", e);
+    res.status(500).json({ error: e.message || "Gagal menyimpan katalog." });
+  }
+});
+
+app.put("/api/cms/projects", requireAuth, async (req, res) => {
+  try {
+    const projects = req.body?.projects;
+    if (!Array.isArray(projects)) {
+      return res.status(400).json({ error: "Format data portofolio harus berupa array." });
+    }
+    const result = await saveCmsData(loadCredentials, { projects });
+    res.json(result);
+  } catch (e) {
+    console.error("PUT /api/cms/projects:", e);
+    res.status(500).json({ error: e.message || "Gagal menyimpan portofolio." });
+  }
+});
+
+app.put("/api/cms/settings", requireAuth, async (req, res) => {
+  try {
+    const settings = req.body?.settings;
+    if (!settings || typeof settings !== "object") {
+      return res.status(400).json({ error: "Format data pengaturan teks tidak valid." });
+    }
+    const result = await saveCmsData(loadCredentials, { settings });
+    res.json(result);
+  } catch (e) {
+    console.error("PUT /api/cms/settings:", e);
+    res.status(500).json({ error: e.message || "Gagal menyimpan pengaturan teks." });
+  }
+});
+
+app.post("/api/cms/upload", requireAuth, (req, res) => {
+  try {
+    const { target, filename, dataUrl } = req.body || {};
+    const url = saveUploadedImage({ target, filename, dataUrl });
+    res.json({ url });
+  } catch (e) {
+    console.error("POST /api/cms/upload:", e);
+    res.status(400).json({ error: e.message || "Gagal mengunggah gambar." });
+  }
+});
+
+app.post("/api/cms/sitemap", requireAuth, async (req, res) => {
+  try {
+    const data = await loadCmsData(loadCredentials);
+    const sitemap = regenerateSitemap(data);
+    res.json({ ok: true, sitemap });
+  } catch (e) {
+    console.error("POST /api/cms/sitemap:", e);
+    res.status(500).json({ error: e.message || "Gagal memperbarui sitemap." });
+  }
+});
+
 app.get("/api/news", handleNewsRequest);
 
 app.use("/api", (req, res) => {
@@ -274,4 +398,7 @@ if (fs.existsSync(distDir)) {
 
 app.listen(PORT, () => {
   console.log(`[pilar-canopy] Server berjalan di http://localhost:${PORT}`);
+  if (!loadCredentials()) {
+    console.warn("[pilar-canopy] PERINGATAN: service account untuk CMS tidak ditemukan. Set GOOGLE_SERVICE_ACCOUNT_JSON atau taruh file key di /var/www/.");
+  }
 });
