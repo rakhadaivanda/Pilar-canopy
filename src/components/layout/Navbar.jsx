@@ -5,7 +5,6 @@ import { NAV_LINKS, MOBILE_LINKS } from "../../data/navigation";
 import { SITE } from "../../data/site";
 import { buildWhatsAppUrl } from "../../lib/whatsapp";
 import { useAuth } from "../../auth/AuthContext";
-import LoginModal from "../../auth/LoginModal";
 import CmsModal from "../cms/CmsModal";
 
 /* DIUBAH: Navbar dengan 4 item utama, Dropdown interaktif pada menu Layanan (Layanan Kami, Material & Spesifikasi, Portofolio & Pengalaman Proyek, Katalog), tombol CTA "Hubungi Kami" ke WhatsApp, dan Scrollspy cerdas */
@@ -206,7 +205,7 @@ export default function Navbar() {
 
         {/* Action CTA: Tombol "Hubungi Kami" ke WhatsApp */}
         <div className="flex items-center gap-2 sm:gap-3">
-          {user ? (
+          {user && (
             <div className="hidden sm:flex items-center gap-2">
               <button
                 type="button"
@@ -235,15 +234,6 @@ export default function Navbar() {
                 <span>Logout</span>
               </button>
             </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setShowLogin(true)}
-              className="hidden sm:inline-flex items-center justify-center bg-surface-container-highest text-primary hover:bg-secondary hover:text-on-secondary px-4 sm:px-5 py-2 sm:py-2.5 rounded-full font-label-caps text-label-caps uppercase tracking-wider shadow-sm transition-all duration-300 active:scale-95 text-[10px] xs:text-[11px] sm:text-xs"
-            >
-              <Icon name="login" className="text-[16px] sm:text-[18px] mr-1.5 sm:mr-2" />
-              <span>Login</span>
-            </button>
           )}
           <a
             className="inline-flex items-center justify-center bg-secondary text-on-secondary hover:brightness-110 px-4 sm:px-5 py-2 sm:py-2.5 rounded-full font-label-caps text-label-caps uppercase tracking-wider shadow-md hover:shadow-lg transition-all duration-300 active:scale-95 text-[10px] xs:text-[11px] sm:text-xs"
@@ -347,7 +337,7 @@ export default function Navbar() {
               );
             })}
 
-            {user ? (
+            {user && (
               <div className="mt-4 space-y-2">
                 <button
                   type="button"
@@ -382,18 +372,6 @@ export default function Navbar() {
                   <span>Logout ({user.nama?.split(" ")[0] || user.username})</span>
                 </button>
               </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  closeMenu();
-                  setShowLogin(true);
-                }}
-                className="mt-4 w-full flex items-center justify-center gap-2 text-center bg-surface-container-highest text-primary py-3 rounded-full font-semibold"
-              >
-                <Icon name="login" className="text-[18px]" />
-                <span>Login</span>
-              </button>
             )}
 
             <a

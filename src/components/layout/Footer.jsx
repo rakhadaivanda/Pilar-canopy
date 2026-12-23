@@ -1,10 +1,17 @@
+import { useState } from "react";
 import { SITE } from "../../data/site";
 import { FOOTER_LINKS, RBJ_VISIT_LINK } from "../../data/navigation";
 import Icon from "../ui/Icon";
 import logoPcp from "../../assets/images/materials/pcp-logo.jpg";
+import { useAuth } from "../../auth/AuthContext";
+import LoginModal from "../../auth/LoginModal";
+import CmsModal from "../cms/CmsModal";
 
 /* DIUBAH: Footer resmi dengan logo PCP (materials/pcp.jpg) di samping PT. REZEKI BAROKAH JAYA, tagline "Innovate. Build. Solve.", tautan cepat, list terpisah "Kunjungi → Rezeki Barokah Jaya" → https://canopy.rezekibarokahjaya.net/, Instagram, dan copyright © 2026 PT. Rezeki Barokah Jaya. All rights reserved. */
 export default function Footer() {
+  const { user, logout } = useAuth();
+  const [showLogin, setShowLogin] = useState(false);
+  const [showCms, setShowCms] = useState(false);
   return (
     <footer className="w-full bg-primary text-on-primary border-t border-secondary/40">
       <div className="max-w-7xl mx-auto px-6 lg:px-12 py-16">
@@ -135,9 +142,31 @@ export default function Footer() {
             <span>{SITE.tagline}</span>
             <span>•</span>
             <span>{SITE.name}</span>
+            <span className="text-white/30">•</span>
+            {user ? (
+              <button
+                type="button"
+                onClick={logout}
+                className="hover:text-secondary transition-colors underline underline-offset-2"
+                title={`Logout (${user.nama || user.username})`}
+              >
+                Logout
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowLogin(true)}
+                className="hover:text-secondary transition-colors underline underline-offset-2"
+              >
+                ERP
+              </button>
+            )}
           </div>
         </div>
       </div>
+
+      <LoginModal open={showLogin} onClose={() => setShowLogin(false)} />
+      <CmsModal open={showCms} onClose={() => setShowCms(false)} />
     </footer>
   );
 }
