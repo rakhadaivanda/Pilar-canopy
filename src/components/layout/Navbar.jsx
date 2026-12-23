@@ -7,6 +7,7 @@ import { buildWhatsAppUrl } from "../../lib/whatsapp";
 import { useAuth } from "../../auth/AuthContext";
 import CmsModal from "../cms/CmsModal";
 import { getErpSsoUrl } from "../../lib/cmsClient";
+import LoginModal from "../../auth/LoginModal";
 
 /* DIUBAH: Navbar dengan 4 item utama, Dropdown interaktif pada menu Layanan (Layanan Kami, Material & Spesifikasi, Portofolio & Pengalaman Proyek, Katalog), tombol CTA "Hubungi Kami" ke WhatsApp, dan Scrollspy cerdas */
 export default function Navbar() {
