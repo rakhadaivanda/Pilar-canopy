@@ -1,6 +1,7 @@
 import Navbar from "./components/layout/Navbar";
 import Footer from "./components/layout/Footer";
 import Hero from "./components/sections/Hero";
+import NewsSection from "./components/sections/news/NewsSection";
 import AboutSection from "./components/sections/about/AboutSection";
 import ServicesSection from "./components/sections/services/ServicesSection";
 import MaterialsSection from "./components/sections/materials/MaterialsSection";
@@ -16,14 +17,15 @@ import useMotion from "./motion/useMotion";
    Urutan Section:
    1. Navbar
    2. Hero (id="beranda")
-   3. Tentang Kami (id="tentang")
-   4. Layanan (id="layanan")
-   5. Material & Spesifikasi (id="material")
-   6. Portofolio (id="portofolio")
-   7. Katalog Produk (id="katalog")
-   8. CTA Penutup
-   9. Kontak (id="kontak")
-   10. Footer
+    3. Berita Terbaru (id="news") - feed Blogspot
+    4. Tentang Kami (id="tentang")
+    5. Layanan (id="layanan")
+    6. Material & Spesifikasi (id="material")
+    7. Portofolio (id="portofolio")
+    8. Katalog Produk (id="katalog")
+    9. CTA Penutup
+    10. Kontak (id="kontak")
+    11. Footer
 */
 export default function App() {
   useMotion();
@@ -37,22 +39,24 @@ export default function App() {
       <main className="w-full">
         {/* 2. Hero */}
         <Hero />
-        {/* 3. Tentang Kami (Profil + 7 Keunggulan) */}
+        {/* 3. Berita Terbaru (Feed Blogspot) */}
+        <NewsSection />
+        {/* 4. Tentang Kami (Profil + 7 Keunggulan) */}
         <AboutSection />
-        {/* 4. Layanan (4 Kartu + Banner Ganti Kain) */}
+        {/* 5. Layanan (4 Kartu + Banner Ganti Kain) */}
         <ServicesSection />
-        {/* 5. Material & Spesifikasi (3 Kolom + Sertifikasi) */}
+        {/* 6. Material & Spesifikasi (3 Kolom + Sertifikasi) */}
         <MaterialsSection />
-        {/* 6. Portofolio (8 Proyek + Modal Detail Scrollable) */}
+        {/* 7. Portofolio (8 Proyek + Modal Detail Scrollable) */}
         <ProjectsSection />
-        {/* 7. Katalog Produk (Model #043 - #086 + Tanya Harga) */}
+        {/* 8. Katalog Produk (Model #043 - #086 + Tanya Harga) */}
         <CatalogSection />
-        {/* 8. CTA Penutup */}
+        {/* 9. CTA Penutup */}
         <ClosingCtaSection />
-        {/* 9. Kontak (Info + Maps + Form WhatsApp) */}
+        {/* 10. Kontak (Info + Maps + Form WhatsApp) */}
         <ContactSection />
       </main>
-      {/* 10. Footer */}
+      {/* 11. Footer */}
       <Footer />
     </>
   );

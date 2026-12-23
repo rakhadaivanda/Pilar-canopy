@@ -1,7 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
-/* Koneksi ke backend /api/auth/* (server/index.js)
-   Logika sesi diadaptasi dari sistem-presensi: cek identitas → token sesi → logout. */
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
